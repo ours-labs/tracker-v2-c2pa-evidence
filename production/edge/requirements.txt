@@ -5,5 +5,5 @@ opencv-contrib-python>=5.0,<6
 zeroconf>=0.150,<1
 c2pa-python>=0.36,<0.37
 # C2PA用の鍵処理は、公開済み脆弱性が修正された版以降を使います。
-cryptography>=50,<51
+cryptography>=51.0.0,<52
 requests>=2.32,<3
