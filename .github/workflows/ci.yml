@@ -29,7 +29,7 @@ jobs:
 
       # 構文検査と公開前スキャナには安定版Pythonを使う。
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -114,7 +114,7 @@ jobs:
 
       # 行列で指定したPythonを用意し、依存取得をキャッシュする。
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -177,7 +177,7 @@ jobs:
 
       # C2PAと画像処理ライブラリに対応したPythonを用意する。
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -218,7 +218,7 @@ jobs:
 
       # C2PAライブラリに対応したPythonを用意する。
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
