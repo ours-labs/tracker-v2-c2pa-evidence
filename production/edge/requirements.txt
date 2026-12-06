@@ -6,4 +6,4 @@ zeroconf>=0.150,<1
 c2pa-python>=0.36,<0.37
 # C2PA用の鍵処理は、公開済み脆弱性が修正された版以降を使います。
 cryptography>=50,<51
-requests>=2.32,<3
+requests>=2.34.2,<3
