@@ -258,7 +258,7 @@ jobs:
 
       # Gradleキャッシュと実行サマリーを有効にする。
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       # Git属性に依存せずWrapperをLinux上で実行可能にする。
       - name: Make Gradle wrapper executable
