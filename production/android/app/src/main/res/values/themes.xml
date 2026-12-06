@@ -1,0 +1,13 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.TrackerV2" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#50D890</item>
+        <item name="colorPrimaryVariant">#176B48</item>
+        <item name="colorOnPrimary">#07140E</item>
+        <item name="android:navigationBarColor">#10131A</item>
+        <item name="android:statusBarColor">#10131A</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="q">true</item>
+    </style>
+</resources>

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Tracker V2</title>
+  <style>
+    :root{color-scheme:dark;--bg:#10131a;--card:#1a1f2a;--line:#343c4d;--text:#f3f5f8;--muted:#a8b0bf;--accent:#50d890;--warn:#ffbd59;--danger:#ff5f67}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif}
+    main{max-width:920px;margin:auto;padding:14px}.top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+    h1{font-size:1.25rem;margin:0 auto 0 0}.pill{padding:5px 10px;border-radius:999px;background:#2a3140;color:var(--muted);font-size:.82rem}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;box-shadow:0 8px 24px #0004}
+    .video-wrap{position:relative;line-height:0;touch-action:none;user-select:none}.video-wrap img{width:100%;aspect-ratio:4/3;object-fit:contain;background:#050609;border-radius:9px}
+    #overlay{position:absolute;inset:0;width:100%;height:100%;border-radius:9px}.hint{color:var(--muted);font-size:.88rem;line-height:1.5;margin:9px 2px 0}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.status-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;font-size:.9rem}
+    .status-grid div{padding:8px;background:#121721;border-radius:8px}.status-grid span{display:block;color:var(--muted);font-size:.74rem;margin-bottom:3px}
+    button,input{border-radius:9px;border:1px solid var(--line);font:inherit}button{padding:11px 12px;background:#293142;color:var(--text);font-weight:650;cursor:pointer}
+    button.primary{background:#176b48;border-color:#24885f}button.warn{background:#74541f;border-color:#a87929}button.danger{background:#8a2830;border-color:#b73a44}
+    input{padding:10px;background:#10141c;color:var(--text);width:100%}.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;max-width:340px;margin:auto}.controls .blank{visibility:hidden}
+    #message{min-height:1.4em;color:var(--warn);font-size:.9rem;margin-top:8px;white-space:pre-wrap}.auth{display:grid;grid-template-columns:1fr auto;gap:8px}
+    [hidden]{display:none!important}.tabs{display:flex;gap:8px;margin-bottom:12px}.tabs button.active{background:#176b48;border-color:#24885f}
+    .evidence-list{display:grid;gap:9px}.evidence-card{text-align:left;width:100%;background:#151b25}.evidence-card strong,.evidence-card small{display:block}.evidence-card small{color:var(--muted);margin-top:5px}
+    .trusted{color:var(--accent)}.evidence-image{display:block;max-width:100%;max-height:60vh;margin:10px auto;border-radius:10px;background:#050609}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#10141c;padding:10px;border-radius:9px;color:#d9e0e8;font-size:.78rem}.detail-grid{display:grid;gap:8px}.detail-grid>div{padding:9px 10px;background:#121721;border-radius:9px}.detail-grid strong{font-size:.82rem;color:var(--muted);display:block;margin-bottom:3px}details{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;color:var(--muted);font-weight:650}
+    @media(min-width:760px){.layout{display:grid;grid-template-columns:2fr 1fr;gap:12px}.layout>.card{margin:0}.status-grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>Tracker V2</h1><div id="mode" class="pill">接続中</div><div id="state" class="pill">---</div></div>
+  <nav class="tabs"><button id="trackingTab" class="active">追跡</button><button id="evidenceTab">C2PA証拠</button></nav>
+  <section id="trackingPanel">
+    <div class="card auth"><input id="token" type="password" autocomplete="off" placeholder="API token（未設定なら空欄）"><button id="connect">接続</button></div>
+    <div class="layout">
+    <section class="card">
+      <div class="video-wrap" id="videoWrap"><img id="stream" alt="Pi camera stream"><canvas id="overlay"></canvas></div>
+      <p class="hint">映像上をドラッグして対象を囲みます。小さすぎる枠や極端な縦横比は拒否されます。対象選択だけならサーボは動きません。</p>
+      <div id="message"></div>
+    </section>
+    <section class="card">
+      <div class="status-grid">
+        <div><span>状態</span><b id="sState">---</b></div><div><span>説明</span><b id="sReason">---</b></div>
+        <div><span>サーボ</span><b id="sArmed">DISARMED</b></div><div><span>角度</span><b id="sAngles">---</b></div>
+        <div><span>信頼度</span><b id="sConfidence">---</b></div><div><span>中心誤差</span><b id="sError">---</b></div>
+        <div><span>外観検証</span><b id="sVerification">---</b></div>
+        <div><span>制御モード</span><b id="sControlMode">HOLD</b></div>
+        <div><span>直前の角度補正</span><b id="sCorrection">---</b></div>
+        <div><span>静定待ち</span><b id="sSettle">---</b></div>
+        <div><span>遠隔証拠保存</span><b id="sRemoteEvidence">---</b></div>
+      </div>
+      <div class="grid" style="margin-top:10px"><button id="arm" class="warn">ARM</button><button id="center">中心へ</button><button id="stop">追跡停止</button><button id="emergency" class="danger">非常停止</button></div>
+      <p class="hint">ARMすると実サーボは中心位置へ動きます。周囲を確認してから操作してください。</p>
+      <div class="controls">
+        <button class="blank">-</button><button data-pan="0" data-tilt="-1">Tilt −1°</button><button class="blank">-</button>
+        <button data-pan="-1" data-tilt="0">Pan −1°</button><button disabled>微調整</button><button data-pan="1" data-tilt="0">Pan +1°</button>
+        <button class="blank">-</button><button data-pan="0" data-tilt="1">Tilt +1°</button><button class="blank">-</button>
+      </div>
+    </section>
+    </div>
+  </section>
+  <section id="evidencePanel" hidden>
+    <div class="card">
+      <div class="top"><h2 style="font-size:1.05rem;margin:0">保存済みC2PA証拠</h2><button id="reloadEvidence">再読込</button></div>
+      <p id="evidenceStatus" class="hint">「C2PA証拠」を開くと一覧を取得します。</p>
+      <div id="evidenceList" class="evidence-list"></div>
+      <button id="moreEvidence" style="width:100%;margin-top:10px" hidden>さらに読み込む</button>
+    </div>
+    <div id="evidenceDetail" class="card" hidden>
+      <button id="closeEvidenceDetail">← 一覧へ戻る</button>
+      <img id="evidenceImage" class="evidence-image" alt="保存された対象画像">
+      <div id="evidenceVerification" class="pill"></div>
+      <p class="hint">この表示は、サーバが保存画像そのものを再検証した結果です。JSONの文面だけでは判定しません。</p>
+      <div id="evidenceFacts" class="detail-grid" style="margin-top:10px"></div>
+      <details><summary>技術詳細（C2PA JSON）を表示</summary><pre id="evidenceManifest"></pre></details>
+    </div>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id),stream=$('stream'),canvas=$('overlay'),ctx=canvas.getContext('2d');
+let start=null,drag=null,connected=false;const tokenInput=$('token');
+function token(){return tokenInput.value.trim()}function headers(){const h={'Content-Type':'application/json'};if(token())h.Authorization='Bearer '+token();return h}
+async function api(path,body){const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:headers(),body:body===undefined?undefined:JSON.stringify(body)});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||('HTTP '+r.status));return data}
+function message(text,bad=false){$('message').textContent=text;$('message').style.color=bad?'var(--danger)':'var(--warn)'}
+async function connect(){connected=false;stream.removeAttribute('src');try{await api('/api/session',{});connected=true;stream.src='/stream.mjpg?t='+encodeURIComponent(String(Date.now()));await refresh();message('API tokenを確認して接続しました。キーはURL・端末保存へ残しません。')}catch(err){$('mode').textContent='未接続';message('認証に失敗しました。PiのTRACKER_V2_API_TOKENを確認してください。',true)}}
+function resizeCanvas(){const r=stream.getBoundingClientRect(),d=devicePixelRatio||1;canvas.width=Math.round(r.width*d);canvas.height=Math.round(r.height*d);canvas.style.width=r.width+'px';canvas.style.height=r.height+'px';ctx.setTransform(d,0,0,d,0,0)}
+function point(e){const r=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(r.width,e.clientX-r.left)),y:Math.max(0,Math.min(r.height,e.clientY-r.top)),w:r.width,h:r.height}}
+function draw(){const r=canvas.getBoundingClientRect();ctx.clearRect(0,0,r.width,r.height);if(!drag)return;ctx.strokeStyle='#ffd166';ctx.lineWidth=3;ctx.fillStyle='#ffd16622';ctx.strokeRect(drag.x,drag.y,drag.w,drag.h);ctx.fillRect(drag.x,drag.y,drag.w,drag.h)}
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);start=point(e);drag={x:start.x,y:start.y,w:0,h:0};draw()});
+canvas.addEventListener('pointermove',e=>{if(!start)return;const p=point(e);drag={x:Math.min(start.x,p.x),y:Math.min(start.y,p.y),w:Math.abs(p.x-start.x),h:Math.abs(p.y-start.y)};draw()});
+canvas.addEventListener('pointerup',async e=>{if(!start)return;const r=canvas.getBoundingClientRect(),roi={x:drag.x/r.width,y:drag.y/r.height,w:drag.w/r.width,h:drag.h/r.height};start=null;try{await api('/api/target',roi);message('対象を設定しました')}catch(err){message(err.message,true)}setTimeout(()=>{drag=null;draw()},700)});
+async function refresh(){if(!connected)return;try{const s=await api('/api/status');$('mode').textContent='接続済み';$('state').textContent=s.state;$('sState').textContent=s.state;$('sReason').textContent=s.reason;$('sArmed').textContent=s.servo.armed?'ARMED':'DISARMED';$('sAngles').textContent=`P ${s.servo.pan_deg}° / T ${s.servo.tilt_deg}°`;$('sConfidence').textContent=s.confidence??'---';$('sError').textContent=`x ${s.error.x} / y ${s.error.y}`;const v=s.verification||{};$('sVerification').textContent=`形 ${v.structure??'-'} / 色 ${v.color??'-'} / 失敗 ${v.failures??0}/${v.failure_limit??'-'}`;$('sControlMode').textContent=s.control_mode??'---';const c=s.last_correction_deg||{};$('sCorrection').textContent=`P ${c.pan??0}° / T ${c.tilt??0}°`;$('sSettle').textContent=`${s.settle_remaining_sec??0} 秒`;const re=s.remote_evidence||{};$('sRemoteEvidence').textContent=`${re.state??'---'} / 待ち ${re.pending??0}`}catch(err){connected=false;$('mode').textContent='未接続';message(err.message,true)}}
+$('connect').onclick=connect;$('arm').onclick=async()=>{if(!confirm('機構の周囲を確認しましたか？ ARMすると中心位置へ動きます。'))return;try{await api('/api/arm',{confirm:'ARM'});message('サーボをARMしました')}catch(e){message(e.message,true)}};
+$('center').onclick=()=>api('/api/center',{}).then(()=>message('中心へ移動しました')).catch(e=>message(e.message,true));
+$('stop').onclick=()=>api('/api/stop',{}).then(()=>message('追跡を停止しました')).catch(e=>message(e.message,true));
+$('emergency').onclick=()=>api('/api/emergency-stop',{}).then(()=>message('PWMを無効化しました',true)).catch(e=>message(e.message,true));
+document.querySelectorAll('[data-pan]').forEach(b=>b.onclick=()=>api('/api/nudge',{pan_delta:Number(b.dataset.pan),tilt_delta:Number(b.dataset.tilt)}).catch(e=>message(e.message,true)));
+stream.onload=resizeCanvas;addEventListener('resize',resizeCanvas);setInterval(refresh,1000);message('API tokenを入力して「接続」を押してください。');
+
+let evidenceCursor=null,evidenceObjectUrl=null;
+function showPanel(name){const tracking=name==='tracking';$('trackingPanel').hidden=!tracking;$('evidencePanel').hidden=tracking;$('trackingTab').classList.toggle('active',tracking);$('evidenceTab').classList.toggle('active',!tracking);if(!tracking)loadEvidence(false)}
+function evidenceTime(seconds){try{return new Date(seconds*1000).toLocaleString('ja-JP')}catch(_){return '時刻不明'}}
+function evidenceBytes(bytes){if(bytes<1024)return bytes+' B';if(bytes<1048576)return Math.round(bytes/1024)+' KB';return(bytes/1048576).toFixed(1)+' MB'}
+function nestedValue(value, wanted, depth=0){if(depth>8||value===null||value===undefined)return null;if(Array.isArray(value)){for(const item of value){const found=nestedValue(item,wanted,depth+1);if(found!==null)return found}return null}if(typeof value!=='object')return null;for(const [key,item] of Object.entries(value)){if(wanted.includes(key)&&typeof item==='string'&&item.trim())return item;if(typeof item==='object'){const found=nestedValue(item,wanted,depth+1);if(found!==null)return found}}return null}
+function assertionLabels(value, out=[], depth=0){if(depth>8||value===null||value===undefined)return out;if(Array.isArray(value)){for(const item of value)assertionLabels(item,out,depth+1);return out}if(typeof value!=='object')return out;for(const [key,item] of Object.entries(value)){if(key==='assertions'&&Array.isArray(item)){for(const assertion of item){const label=typeof assertion==='string'?assertion:(assertion&&typeof assertion==='object'?(assertion.label||assertion.url||assertion.name):null);if(label)out.push(String(label))}}assertionLabels(item,out,depth+1)}return out}
+function provenanceSummary(manifest){const id=nestedValue(manifest,['active_manifest','instance_id','manifest_id','label']);const generator=nestedValue(manifest,['claim_generator','generator','software_agent']);const title=nestedValue(manifest,['title','name']);const assertions=[...new Set(assertionLabels(manifest))];return{id,generator,title,assertions}}
+function addEvidenceFact(name,value,emphasis=false){const row=document.createElement('div');const strong=document.createElement('strong');strong.textContent=name;const text=document.createElement('div');text.textContent=value;if(emphasis)text.className='trusted';row.append(strong,text);$('evidenceFacts').append(row)}
+async function loadEvidence(append){$('evidenceStatus').textContent='証拠一覧を取得中…';try{const suffix=append&&evidenceCursor?'?limit=30&before='+encodeURIComponent(evidenceCursor):'?limit=30';const data=await api('/api/browser/evidence'+suffix);if(!append)$('evidenceList').replaceChildren();for(const item of data.items||[]){const card=document.createElement('button');card.className='evidence-card';const title=document.createElement('strong');title.textContent=evidenceTime(item.received_at);const summary=document.createElement('small');summary.textContent=`${item.event_type} • ${item.device_id} • ${evidenceBytes(item.size_bytes)}`;const trust=document.createElement('small');trust.className=item.c2pa_state==='Trusted'?'trusted':'';trust.textContent=`C2PA: ${item.c2pa_state}`;card.append(title,summary,trust);card.onclick=()=>openEvidence(item.upload_id);$('evidenceList').append(card)}evidenceCursor=data.next_cursor||null;$('moreEvidence').hidden=!evidenceCursor;$('evidenceStatus').textContent=(data.items||[]).length?'最新の証拠を表示しています':'保存済み証拠はありません'}catch(e){$('evidenceStatus').textContent=e.message}}
+async function openEvidence(id){$('evidenceDetail').hidden=false;$('evidenceList').parentElement.hidden=true;$('evidenceVerification').textContent='再検証中…';try{const [detail,provenance,imageResponse]=await Promise.all([api('/api/browser/evidence/'+id),api('/api/browser/evidence/'+id+'/provenance'),fetch('/api/browser/evidence/'+id+'/image',{headers:headers()})]);if(!imageResponse.ok)throw new Error('画像 HTTP '+imageResponse.status);if(evidenceObjectUrl)URL.revokeObjectURL(evidenceObjectUrl);evidenceObjectUrl=URL.createObjectURL(await imageResponse.blob());$('evidenceImage').src=evidenceObjectUrl;const ok=provenance.ok&&provenance.sha256_ok&&provenance.c2pa_trusted;$('evidenceVerification').textContent=ok?'✓ 検証済み証拠':'! 検証に失敗しました';$('evidenceVerification').style.color=ok?'var(--accent)':'var(--warn)';$('evidenceFacts').replaceChildren();const manifest=provenance.manifest||detail.manifest||{};const summary=provenanceSummary(manifest);addEvidenceFact('検証結果',ok?'保存画像のSHA-256一致とC2PA Trustedを確認':'画像またはC2PA署名を確認できません',ok);addEvidenceFact('C2PA署名',provenance.c2pa_trusted?'Trusted（信頼アンカーで検証済み）':provenance.c2pa_state||'不明');addEvidenceFact('画像ハッシュ',provenance.sha256_ok?'SHA-256一致':'SHA-256不一致');addEvidenceFact('再検証時刻',evidenceTime(provenance.verified_at));addEvidenceFact('受信時刻',evidenceTime(detail.received_at));addEvidenceFact('撮影Pi',detail.device_id);addEvidenceFact('記録イベント',detail.event_type);addEvidenceFact('画像サイズ',evidenceBytes(detail.size_bytes));if(summary.title)addEvidenceFact('C2PAタイトル',summary.title);if(summary.generator)addEvidenceFact('C2PA生成元',summary.generator);if(summary.id)addEvidenceFact('C2PAマニフェストID',summary.id);addEvidenceFact('来歴の主張',summary.assertions.length?summary.assertions.join('\n'):'記録なし');addEvidenceFact('保存記録ID',detail.record_hash);$('evidenceManifest').textContent=JSON.stringify(manifest,null,2)}catch(e){$('evidenceVerification').textContent=e.message}}
+$('trackingTab').onclick=()=>showPanel('tracking');$('evidenceTab').onclick=()=>showPanel('evidence');$('reloadEvidence').onclick=()=>loadEvidence(false);$('moreEvidence').onclick=()=>loadEvidence(true);$('closeEvidenceDetail').onclick=()=>{$('evidenceDetail').hidden=true;$('evidenceList').parentElement.hidden=false};
+</script>
+</body>
+</html>

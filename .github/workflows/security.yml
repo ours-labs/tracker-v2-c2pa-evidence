@@ -1,0 +1,81 @@
+# 依存関係とPython実装を通常テストとは独立して監査する。
+name: Security Audit
+
+# コード更新、毎週の定期確認、管理画面からの再実行に対応する。
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "23 18 * * 1"
+  workflow_dispatch:
+
+# 監査処理はリポジトリ内容の読み取りだけを許可する。
+permissions:
+  contents: read
+
+jobs:
+  # Python依存関係の既知脆弱性を構成ごとに検査する。
+  python-dependency-audit:
+    name: Dependency audit / ${{ matrix.component }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: demo
+            requirements: demo/requirements.txt
+          - component: edge
+            requirements: production/edge/requirements.txt
+          - component: evidence-server
+            requirements: production/evidence-server/requirements-test.txt
+    steps:
+      # 監査対象の要件ファイルを取得する。
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      # 監査ツールが安定して動作するPythonを用意する。
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # Python Packaging Authorityの脆弱性監査ツールを導入する。
+      - name: Install dependency auditor
+        run: python -m pip install --disable-pip-version-check pip-audit
+
+      # 要件を解決し、公開脆弱性データベースに該当する版を失敗として報告する。
+      - name: Audit Python requirements
+        run: python -m pip_audit --strict --requirement "${{ matrix.requirements }}"
+
+  # Pythonソースの高重要度かつ高確度な危険パターンを検査する。
+  python-source-audit:
+    name: Python source audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # 監査対象のソースを取得する。
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      # Banditが対応する安定版Pythonを用意する。
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # Python向けの静的セキュリティ検査器を導入する。
+      - name: Install source auditor
+        run: python -m pip install --disable-pip-version-check bandit
+
+      # 高重要度かつ高確度の指摘だけを必須修正として扱う。
+      - name: Audit Python source
+        run: >-
+          bandit --recursive demo production/edge production/evidence-server tools
+          --exclude "*/tests/*,*/test_*.py"
+          --severity-level high
+          --confidence-level high

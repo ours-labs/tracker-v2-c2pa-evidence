@@ -1,0 +1,44 @@
+# Python の仮想環境には端末固有の実行ファイルが入るため公開しない。
+.venv/
+venv/
+venv-watermarks/
+__pycache__/
+*.py[cod]
+
+# 実運用の環境変数には API トークンや Cloudflare の Secret が入るため公開しない。
+.env
+.env.*
+!.env.example
+
+# 公開前スキャナへ渡す個人固有語はローカルだけに保持する。
+.private-scan-terms
+
+# C2PA の秘密鍵・証明書・信頼アンカーは個別に発行するため公開しない。
+certs/
+*.key
+*.pem
+*.p12
+*.pfx
+*.crt
+
+# 実画像、証拠 DB、再送スプール、監視ログは個人情報や運用情報になり得るため公開しない。
+data/
+*.db
+*.sqlite*
+*.jsonl
+*.log
+
+# Android Studio/Gradle の端末固有情報とビルド成果物は公開しない。
+production/android/.gradle/
+# ローカルの自動テストで分離したGradleキャッシュも公開しない。
+production/android/.gradle-ci/
+production/android/.idea/
+production/android/.kotlin/
+production/android/local.properties
+production/android/**/build/
+*.apk
+*.aab
+
+# OS が生成するメタデータを公開しない。
+.DS_Store
+Thumbs.db

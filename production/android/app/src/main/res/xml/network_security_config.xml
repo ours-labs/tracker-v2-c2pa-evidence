@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- PiのLAN/Tailscale追跡画面だけHTTPを使用。アプリ側で接続先をローカル/Tailscaleへ制限する。 -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

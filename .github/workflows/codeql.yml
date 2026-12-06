@@ -1,0 +1,73 @@
+# GitHubの意味解析を使い、通常のLintでは見つけにくいデータフロー問題を検査する。
+name: CodeQL
+
+# main更新、Pull Request、定期実行、管理画面からの手動実行を対象にする。
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "41 19 * * 3"
+  workflow_dispatch:
+
+# Code scanning結果の登録に必要な最小権限を設定する。
+permissions:
+  contents: read
+  security-events: write
+  packages: read
+  actions: read
+
+jobs:
+  # PythonとKotlinを別行列にし、一方の問題で他方の解析を止めない。
+  analyze:
+    name: Analyze / ${{ matrix.language }}
+    # Private正本ではCode scanningが利用できないため、公開repositoryでだけ実行する。
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: python
+            build-mode: none
+          - language: java-kotlin
+            build-mode: manual
+    steps:
+      # 解析対象のコミットをRunnerへ取得する。
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      # Kotlin解析時だけAndroid Gradle Plugin向けJDKを用意する。
+      - name: Set up Java
+        if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Kotlin解析時だけGradleキャッシュを有効にする。
+      - name: Set up Gradle
+        if: matrix.language == 'java-kotlin'
+        uses: gradle/actions/setup-gradle@v4
+
+      # 言語ごとのCodeQLデータベースを初期化する。
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended,security-and-quality
+
+      # Kotlinはコンパイル情報が必要なためDebugソースを手動でビルドする。
+      - name: Build Android sources for analysis
+        if: matrix.language == 'java-kotlin'
+        working-directory: production/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace compileDebugKotlin
+
+      # 解析を実行し、結果をGitHubのCode scanningへ登録する。
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@v3

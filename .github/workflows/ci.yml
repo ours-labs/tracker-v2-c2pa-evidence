@@ -1,0 +1,282 @@
+# リポジトリ内の主要コンポーネントを一つの画面で確認できるようにする。
+name: Continuous Integration
+
+# 通常の更新、Pull Request、管理画面からの手動実行を対象にする。
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# 同じブランチの古い実行を止め、Runner時間の無駄を抑える。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# テストはソースの読み取り以外のリポジトリ権限を必要としない。
+permissions:
+  contents: read
+
+jobs:
+  # 公開事故、構文エラー、明白なPython実装ミスを早い段階で検出する。
+  release-audit:
+    name: Release and syntax audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # テスト対象のコミットをRunnerへ取得する。
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      # 構文検査と公開前スキャナには安定版Pythonを使う。
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # ブラウザJavaScriptを実行せず構文解析するためNode.jsを用意する。
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # 既知の秘密形式、秘密ファイル、公開対象外成果物を検査する。
+      - name: Run public release scanner
+        run: python tools/public_release_scan.py
+
+      # 競合マーカー、行末空白、不正なパッチ形式を検出する。
+      - name: Check patch whitespace
+        run: git show --check --format= HEAD
+
+      # Pythonファイルをすべてバイトコードへ変換し、構文エラーを検出する。
+      - name: Compile Python sources
+        run: python -m compileall -q demo production tools
+
+      # エッジ設定サンプルが有効なJSONであることを確認する。
+      - name: Validate JSON configuration
+        run: python -m json.tool production/edge/config.json > /dev/null
+
+      # 埋め込みscriptを抽出し、ブラウザへ配信する前にJavaScript構文を確認する。
+      - name: Validate browser JavaScript
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const html = fs.readFileSync('production/edge/web/index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
+          if (scripts.length === 0) throw new Error('No inline script was found.');
+          for (const match of scripts) new Function(match[1]);
+          console.log(`Validated ${scripts.length} inline script block(s).`);
+          NODE
+
+      # 実行前に限定的なPython静的検査とYAML検査を導入する。
+      - name: Install audit linters
+        run: python -m pip install --disable-pip-version-check ruff yamllint
+
+      # 未定義名、無効な構文、到達不能な制御構文を失敗として扱う。
+      - name: Run Python static checks
+        run: ruff check --select E9,F63,F7,F82 demo production tools
+
+      # GitHub設定ファイルを含むYAML全体の構文と基本的な整形を確認する。
+      - name: Validate YAML files
+        run: >-
+          yamllint
+          -d "{extends: default, rules: {document-start: disable, line-length: disable, truthy: disable}}"
+          .github
+
+      # バイナリ成果物、実画像、DB、秘密鍵が追跡対象へ混入していないことを確認する。
+      - name: Reject forbidden tracked artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git ls-files \
+            | grep -E '\.(apk|aab|db|sqlite|sqlite3|key|pem|p12|pfx|jpe?g|png)$'; then
+            echo 'A forbidden generated, private, or evidence artifact is tracked.' >&2
+            exit 1
+          fi
+
+  # ハードウェア不要デモを複数のPython世代で再現できるか検査する。
+  demo-tests:
+    name: Demo / Python ${{ matrix.python-version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    defaults:
+      run:
+        working-directory: demo
+    steps:
+      # テスト対象のコミットをRunnerへ取得する。
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      # 行列で指定したPythonを用意し、依存取得をキャッシュする。
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: demo/requirements.txt
+
+      # デモ依存関係と分岐カバレッジ測定器を導入する。
+      - name: Install demo dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt coverage
+
+      # 壊れた依存関係や競合したバージョンを検出する。
+      - name: Check installed dependencies
+        run: python -m pip check
+
+      # API契約を分岐カバレッジ付きで検査する。
+      - name: Run demo unit tests
+        run: coverage run --branch -m unittest -v test_demo.py
+
+      # テストが主要経路を全く通らない状態を防ぐため最低値を設定する。
+      - name: Report demo coverage
+        run: coverage report --show-missing --fail-under=55
+
+      # 実際にlocalhostへ起動し、ブラウザ相当のHTTP操作を通す。
+      - name: Run demo HTTP smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          python demo_app.py --port 18088 > /tmp/tracker-demo.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            curl --fail --silent http://127.0.0.1:18088/api/status > /tmp/status.json && break
+            sleep 1
+          done
+          python -m json.tool /tmp/status.json > /dev/null
+          curl --fail --silent --request POST http://127.0.0.1:18088/api/track > /tmp/track.json
+          curl --fail --silent --request POST http://127.0.0.1:18088/api/capture > /tmp/capture.json
+          curl --fail --silent http://127.0.0.1:18088/api/evidence > /tmp/evidence.json
+          curl --fail --silent http://127.0.0.1:18088/ > /tmp/index.html
+          python -m json.tool /tmp/track.json > /dev/null
+          python -m json.tool /tmp/capture.json > /dev/null
+          python -m json.tool /tmp/evidence.json > /dev/null
+          grep -q 'DEMO ONLY' /tmp/index.html
+
+  # Raspberry Pi固有ハードウェアをモック化したエッジ試験を実行する。
+  edge-tests:
+    name: Edge / Python ${{ matrix.python-version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    defaults:
+      run:
+        working-directory: production/edge
+    steps:
+      # テスト対象のコミットをRunnerへ取得する。
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      # C2PAと画像処理ライブラリに対応したPythonを用意する。
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: production/edge/requirements.txt
+
+      # エッジ本番相当の依存関係をそのまま導入する。
+      - name: Install edge dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+
+      # 解決後のPython環境に競合がないことを確認する。
+      - name: Check installed dependencies
+        run: python -m pip check
+
+      # 認証、ROI、制御、サーボ、証拠、プロキシ、検証の単体テストを実行する。
+      - name: Run edge unit tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+      # カメラ・サーボなしでFlask APIとMJPEGの統合経路を確認する。
+      - name: Run edge mock smoke test
+        run: python tests/mock_smoke.py
+
+  # 証拠保管APIの認証、保存、一覧、再検証応答を検査する。
+  evidence-server-tests:
+    name: Evidence server / Python ${{ matrix.python-version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    defaults:
+      run:
+        working-directory: production/evidence-server
+    steps:
+      # テスト対象のコミットをRunnerへ取得する。
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      # C2PAライブラリに対応したPythonを用意する。
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: production/evidence-server/requirements.txt
+
+      # 証拠サーバの本番相当依存関係を導入する。
+      - name: Install server dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-test.txt
+
+      # 解決済み環境にパッケージ競合がないことを確認する。
+      - name: Check installed dependencies
+        run: python -m pip check
+
+      # 認証、保存、ハッシュ、閲覧API、任意のC2PA受入試験を実行する。
+      - name: Run evidence server tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+  # Androidの純粋関数テスト、Lint、Debugビルドを同じSDK環境で確認する。
+  android-tests:
+    name: Android unit, lint, and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: production/android
+    steps:
+      # テスト対象のコミットをRunnerへ取得する。
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      # Android Gradle Pluginが要求するJDK 17を用意する。
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Gradleキャッシュと実行サマリーを有効にする。
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # Git属性に依存せずWrapperをLinux上で実行可能にする。
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      # JVM単体テスト、Android Lint、Debug APKのコンパイルを順に実行する。
+      - name: Test, lint, and assemble
+        run: ./gradlew --no-daemon --stacktrace testDebugUnitTest lintDebug assembleDebug
+
+      # 失敗時にもテスト結果とLint HTMLだけを診断用に保存する。
+      - name: Upload Android reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-and-lint-reports
+          path: |
+            production/android/app/build/reports/tests/
+            production/android/app/build/reports/lint-results-debug.html
+            production/android/app/build/test-results/
+          if-no-files-found: warn
+          retention-days: 7

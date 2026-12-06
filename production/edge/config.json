@@ -1,0 +1,78 @@
+{
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8088
+  },
+  "camera": {
+    "width": 640,
+    "height": 480,
+    "fps": 15,
+    "vflip": true,
+    "center_crop_ratio": 0.78,
+    "calibration_file": "data/camera_calibration.npz"
+  },
+  "servo": {
+    "pan_channel": 4,
+    "tilt_channel": 5,
+    "pan_min_deg": 64.0,
+    "pan_max_deg": 137.0,
+    "tilt_min_deg": 44.5,
+    "tilt_max_deg": 109.5,
+    "pan_center_deg": 100.5,
+    "tilt_center_deg": 77.0,
+    "min_pulse_us": 500,
+    "max_pulse_us": 2500,
+    "pan_angle_increases_right": true,
+    "tilt_angle_increases_downward": true
+  },
+  "tracking": {
+    "tracker_kind": "CSRT",
+    "min_roi_px": 40,
+    "max_roi_aspect": 5.0,
+    "verify_interval_frames": 3,
+    "verify_score_min": 0.55,
+    "verify_structure_min": 0.30,
+    "verify_color_min": 0.20,
+    "verify_failure_limit": 2,
+    "verify_core_ratio": 0.82,
+    "deadzone_normalized": 0.08,
+    "error_lowpass_alpha": 0.25,
+    "coarse_threshold_normalized": 0.28,
+    "coarse_gain_deg": 10.0,
+    "coarse_max_step_deg": 4.0,
+    "coarse_settle_sec": 0.45,
+    "fine_enter_threshold_normalized": 0.12,
+    "fine_gain_deg": 3.0,
+    "fine_min_step_deg": 0.25,
+    "fine_max_step_deg": 0.8,
+    "fine_settle_sec": 0.30
+  },
+  "evidence": {
+    "directory": "data/evidence",
+    "database": "data/evidence.db"
+  },
+  "remote_evidence": {
+    "enabled": false,
+    "url": "https://evidence.example.invalid/api/v1/evidence",
+    "device_id": "tracker-v2-edge-001",
+    "spool_directory": "data/remote_evidence_spool",
+    "c2pa_cert_path": "certs/c2pa_cert.pem",
+    "c2pa_key_path": "certs/c2pa_key.pem",
+    "api_token_env": "TRACKER_V2_EVIDENCE_TOKEN",
+    "cf_access_client_id_env": "TRACKER_V2_CF_ACCESS_CLIENT_ID",
+    "cf_access_client_secret_env": "TRACKER_V2_CF_ACCESS_CLIENT_SECRET",
+    "timeout_sec": 15.0,
+    "retry_interval_sec": 30.0
+  },
+  "evidence_viewer_proxy": {
+    "enabled": false,
+    "base_url": "https://evidence.example.invalid",
+    "viewer_token_env": "TRACKER_V2_VIEWER_TOKEN",
+    "cf_access_client_id_env": "TRACKER_V2_VIEWER_CF_ACCESS_CLIENT_ID",
+    "cf_access_client_secret_env": "TRACKER_V2_VIEWER_CF_ACCESS_CLIENT_SECRET",
+    "timeout_sec": 15.0
+  },
+  "security": {
+    "api_token_env": "TRACKER_V2_API_TOKEN"
+  }
+}

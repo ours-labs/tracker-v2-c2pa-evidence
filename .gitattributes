@@ -1,0 +1,8 @@
+# 公開ソースの差分をOSに依存させないため、テキストはGit上でLFへ統一する。
+* text=auto eol=lf
+
+# Windows用Gradle起動スクリプトだけはWindowsで直接実行しやすいCRLFにする。
+*.bat text eol=crlf
+
+# Gradle wrapperのJARはテキスト変換しないバイナリである。
+*.jar binary

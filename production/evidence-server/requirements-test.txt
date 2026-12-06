@@ -1,0 +1,4 @@
+-r requirements.txt
+# Test-only signing credentials and synthetic JPEG generation.
+cryptography>=50,<51
+Pillow>=13,<14

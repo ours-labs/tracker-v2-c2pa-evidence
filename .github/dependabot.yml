@@ -1,0 +1,36 @@
+# GitHub Actions、Python、Gradle依存関係の更新候補を毎週まとめる。
+version: 2
+updates:
+  # Workflowで利用するAction自体の更新を確認する。
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  # ローカルデモのPython依存関係を独立して確認する。
+  - package-ecosystem: pip
+    directory: "/demo"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  # Raspberry PiエッジのPython依存関係を独立して確認する。
+  - package-ecosystem: pip
+    directory: "/production/edge"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  # 証拠サーバのPython依存関係を独立して確認する。
+  - package-ecosystem: pip
+    directory: "/production/evidence-server"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  # Android Gradle Plugin、Kotlin、AndroidXの更新を確認する。
+  - package-ecosystem: gradle
+    directory: "/production/android"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
