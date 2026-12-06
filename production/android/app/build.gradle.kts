@@ -31,5 +31,5 @@ dependencies {
     implementation(libs.material)
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     testImplementation(libs.junit)
-    testImplementation("org.json:json:20230227")
+    testImplementation("org.json:json:20260814")
 }
