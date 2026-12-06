@@ -271,7 +271,7 @@ jobs:
       # 失敗時にもテスト結果とLint HTMLだけを診断用に保存する。
       - name: Upload Android reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-test-and-lint-reports
           path: |
