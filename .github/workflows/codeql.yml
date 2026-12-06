@@ -50,7 +50,7 @@ jobs:
       # Kotlin解析時だけGradleキャッシュを有効にする。
       - name: Set up Gradle
         if: matrix.language == 'java-kotlin'
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       # 言語ごとのCodeQLデータベースを初期化する。
       - name: Initialize CodeQL
